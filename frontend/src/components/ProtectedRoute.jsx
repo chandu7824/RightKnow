@@ -14,10 +14,13 @@ export default function ProtectedRoute({ children, role }) {
   if (!user) return <Navigate to="/login" replace />;
 
   // Role guard — if a required role is specified, enforce it
-  if (role && user.role !== role) {
-    if (user.role === 'admin') return <Navigate to="/admin" replace />;
-    if (user.role === 'legalaid') return <Navigate to="/legalaid/dashboard" replace />;
-    return <Navigate to="/dashboard" replace />;
+  const role_ = user.role ?? 'user';
+  if (role && role_ !== role) {
+    const target =
+      role_ === 'admin' ? '/admin' :
+      role_ === 'legalaid' ? '/legalaid/dashboard' : '/dashboard';
+    if (target === window.location.pathname) return children; // avoid self-redirect
+    return <Navigate to={target} replace />;
   }
 
   return children;

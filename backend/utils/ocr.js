@@ -1,16 +1,17 @@
 import Tesseract from 'tesseract.js';
+import { PDFParse } from 'pdf-parse';
 
-/**
- * Extract text from an image or PDF URL using Tesseract.js.
- * For PDFs, Tesseract works on image-based PDFs.
- */
-export const extractTextFromFile = async (fileUrl) => {
-  try {
-    const { data: { text } } = await Tesseract.recognize(fileUrl, 'eng+hin', {
-      logger: () => {}, // suppress logs
-    });
-    return text.trim();
-  } catch (err) {
-    throw new Error(`OCR failed: ${err.message}`);
+export async function extractTextFromFile(buffer, mimetype) {
+  if (mimetype === 'application/pdf') {
+    const parser = new PDFParse({ data: buffer });
+    try {
+      const { text } = await parser.getText();
+      if (text && text.trim().length > 50) return text;
+      throw new Error('This PDF looks scanned (no text layer). Please upload it as a JPG/PNG image.');
+    } finally {
+      await parser.destroy();
+    }
   }
-};
+  const { data } = await Tesseract.recognize(buffer, 'eng');
+  return data.text;
+}

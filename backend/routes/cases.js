@@ -2,14 +2,17 @@ import express from 'express';
 import { ObjectId } from 'mongodb';
 import { getDB } from '../config/db.js';
 import { protect } from '../middleware/auth.js';
-import { upload } from '../config/cloudinary.js';
+import { upload, uploadToCloudinary } from '../config/cloudinary.js';
 import { extractTextFromFile } from '../utils/ocr.js';
 import { analyseWithGemini } from '../utils/gemini.js';
 
 const router = express.Router();
-
+const uploadDoc = (req, res, next) =>
+  upload.single('document')(req, res, (err) =>
+    err ? res.status(400).json({ message: err.message }) : next()
+  );
 // POST /api/cases — Submit a new case (with optional file upload)
-router.post('/', protect, upload.single('document'), async (req, res) => {
+router.post('/', protect, uploadDoc, async (req, res) => {
   try {
     const { description, language = 'English' } = req.body;
     const db = getDB();
@@ -20,12 +23,25 @@ router.post('/', protect, upload.single('document'), async (req, res) => {
 
     // If file uploaded, OCR it
     if (req.file) {
-      documentUrl = req.file.path;
-      documentPublicId = req.file.filename;
-      const ocrText = await extractTextFromFile(documentUrl);
+      let ocrText;
+      try {
+        ocrText = await extractTextFromFile(req.file.buffer, req.file.mimetype);
+      } catch (ocrErr) {
+        console.error('OCR failed:', ocrErr.message);
+        return res.status(422).json({ message: ocrErr.message });
+      }
       rawText = ocrText + (description ? `\n\nAdditional context: ${description}` : '');
-    }
 
+      // Saving a copy is optional, so an upload failure doesn't block the analysis
+      try {
+        const uploaded = await uploadToCloudinary(req.file.buffer);
+        documentUrl = uploaded.secure_url;
+        documentPublicId = uploaded.public_id;
+      } catch (upErr) {
+        console.error('Cloudinary upload failed:', upErr.message);
+      }
+    }
+    
     if (!rawText.trim()) {
       return res.status(400).json({ message: 'Provide a document or description.' });
     }

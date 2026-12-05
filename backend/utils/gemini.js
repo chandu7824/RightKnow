@@ -61,16 +61,8 @@ ${rawText.substring(0, 8000)}
 
 const responseBody = await response.json();
 
-console.log(
-  "Gemini Response:",
-  JSON.stringify(responseBody, null, 2)
-);
-
 const text =
   responseBody.candidates?.[0]?.content?.parts?.[0]?.text || "";
-
-console.log("Generated Text:");
-console.log(text);
 
 const clean = text
   .replace(/```json/g, "")
